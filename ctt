@@ -1,0 +1,57 @@
+import cv2
+import numpy as np
+
+# Pastikan path video sudah benar
+video_path = 'dataset/video_permen.mp4' 
+cap = cv2.VideoCapture(video_path)
+
+# STRUKTUR DIPERBAIKI: Semua warna dibungkus dalam list []
+color_ranges = {
+    'Merah':  [([0, 150, 100], [10, 255, 255]), ([170, 150, 100], [180, 255, 255])],
+    'Oranye': [([11, 120, 150], [20, 255, 255])],
+    'Kuning': [([21, 50, 150], [33, 255, 255])],
+    'Hijau':  [([34, 50, 50], [85, 255, 255])],
+    'Biru':   [([90, 80, 50], [130, 255, 255])],
+    'Cokelat':[([0, 50, 20], [18, 255, 110])]
+}
+
+while cap.isOpened():
+    ret, frame = cap.read()
+    if not ret: break
+
+    # 1. Preprocessing
+    blurred = cv2.medianBlur(frame, 5)
+    hsv = cv2.cvtColor(blurred, cv2.COLOR_BGR2HSV)
+    
+    # 2. Looping Deteksi Warna
+    for color_name, ranges in color_ranges.items():
+        # Buat mask kosong untuk menampung hasil
+        mask = np.zeros(hsv.shape[:2], dtype="uint8")
+        
+        # Loop untuk setiap range dalam satu warna (menangani Merah yang punya 2 range)
+        for (lower, upper) in ranges:
+            m = cv2.inRange(hsv, np.array(lower), np.array(upper))
+            mask = cv2.add(mask, m) # Gabungkan mask
+        
+        # 3. Operasi Morfologi
+        kernel = np.ones((5,5), np.uint8)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+        mask = cv2.erode(mask, kernel, iterations=1)
+        mask = cv2.dilate(mask, kernel, iterations=1)
+        
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        
+        for cnt in contours:
+            area = cv2.contourArea(cnt)
+            if area > 100: 
+                x, y, w, h = cv2.boundingRect(cnt)
+                cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 0), 2)
+                cv2.putText(frame, color_name, (x, y-10), 
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+
+    cv2.imshow('UTS Computer Vision - Candy Counter', frame)
+    if cv2.waitKey(1) & 0xFF == ord('q'):
+        break
+
+cap.release()
+cv2.destroyAllWindows()
